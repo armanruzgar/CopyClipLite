@@ -397,16 +397,20 @@ struct ClipboardStorage: @unchecked Sendable {
         guard resourceValues.isRegularFile == true else {
             throw ClipboardStorageError.invalidImportedItem("the selected item is not a regular file")
         }
-        guard (resourceValues.fileSize ?? 0) <= Self.maximumImportBytes else {
+        let isOwnBackup = isOwnPreImportBackup(url)
+        guard isOwnBackup || (resourceValues.fileSize ?? 0) <= Self.maximumImportBytes else {
             throw ClipboardStorageError.importTooLarge
         }
 
         let data = try Data(contentsOf: url, options: [.mappedIfSafe])
-        guard data.count <= Self.maximumImportBytes else {
-            throw ClipboardStorageError.importTooLarge
-        }
+        return try ClipboardTransferCodec.decode(data, isOwnBackup: isOwnBackup)
+    }
 
-        return try importItems(data: data)
+    private func isOwnPreImportBackup(_ url: URL) -> Bool {
+        let directories = [url, fileURL].map {
+            $0.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        return directories[0] == directories[1] && Self.isPreImportBackup(url)
     }
 
     func importItems(data: Data) throws -> [ClipboardItem] {

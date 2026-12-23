@@ -34,8 +34,14 @@ enum ClipboardTransferCodec {
         return data
     }
 
-    static func decode(_ data: Data, now: Date = Date()) throws -> [ClipboardItem] {
-        guard data.count <= ClipboardStorage.maximumImportBytes else {
+    /// A backup the app wrote holds the whole history whatever its size, and it is no use
+    /// if it cannot be imported again, so the overall limits only apply to other files.
+    static func decode(
+        _ data: Data,
+        now: Date = Date(),
+        isOwnBackup: Bool = false
+    ) throws -> [ClipboardItem] {
+        guard isOwnBackup || data.count <= ClipboardStorage.maximumImportBytes else {
             throw ClipboardStorageError.importTooLarge
         }
 
@@ -82,6 +88,9 @@ enum ClipboardTransferCodec {
             )
         }
 
+        guard isOwnBackup || transferItems.count <= ClipboardStorage.maximumImportedItems else {
+            throw ClipboardStorageError.tooManyImportedItems
+        }
         var items = try transferItems.map {
             try domainItem(from: $0, isCurrentFormat: isCurrentFormat, now: now)
         }
@@ -110,9 +119,6 @@ enum ClipboardTransferCodec {
     }
 
     static func validateImportedItems(_ items: [ClipboardItem]) throws {
-        guard items.count <= ClipboardStorage.maximumImportedItems else {
-            throw ClipboardStorageError.tooManyImportedItems
-        }
         guard Set(items.map(\.id)).count == items.count else {
             throw ClipboardStorageError.duplicateImportedItem
         }

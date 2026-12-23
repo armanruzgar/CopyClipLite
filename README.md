@@ -149,6 +149,7 @@ tells you when something was refused.
 | Stored image | Stored as PNG of at most 10 MB; a larger PNG is downscaled further until it fits |
 | RTF / HTML | 10 MB each, per clip |
 | Export file | 100 MB in total; export stops early and says so when the history is larger |
+| Import file | 100 MB and 1,000 clips, except the automatic backups in the app's own folder |
 
 An ordinary large photo is downscaled rather than refused: a detailed photo whose PNG would exceed
 10 MB is stored at a smaller size, and is skipped only if it still cannot fit. Rich text is kept only when a plain-text

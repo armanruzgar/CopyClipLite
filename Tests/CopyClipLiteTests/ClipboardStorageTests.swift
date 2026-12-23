@@ -931,6 +931,43 @@ final class ClipboardStorageTests: XCTestCase {
         XCTAssertEqual(document.items.count, items.count)
     }
 
+    func testOwnBackupOverTheItemLimitCanStillBeImported() throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        let items = (0...ClipboardStorage.maximumImportedItems).map { index in
+            ClipboardItem(text: "pinned-\(index)", isPinned: true)
+        }
+        let backupURL = try storage.backup(items, reason: "pre-import")
+
+        XCTAssertEqual(try storage.importItems(from: backupURL).count, items.count)
+        XCTAssertThrowsError(try storage.importItems(data: Data(contentsOf: backupURL))) { error in
+            guard case ClipboardStorageError.tooManyImportedItems = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testOwnBackupOverTheImportLimitCanStillBeImported() throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        let backupURL = try storage.backup([ClipboardItem(text: "kept")], reason: "pre-import")
+        // Blank space after the document takes the file over the limit without big images.
+        let handle = try FileHandle(forWritingTo: backupURL)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(repeating: 0x20, count: ClipboardStorage.maximumImportBytes))
+        try handle.close()
+
+        XCTAssertEqual(try storage.importItems(from: backupURL).map(\.text), ["kept"])
+
+        let otherDirectory = try makeTemporaryDirectory()
+        try FileManager.default.createDirectory(at: otherDirectory, withIntermediateDirectories: true)
+        let copyURL = otherDirectory.appendingPathComponent(backupURL.lastPathComponent)
+        try FileManager.default.copyItem(at: backupURL, to: copyURL)
+        XCTAssertThrowsError(try storage.importItems(from: copyURL)) { error in
+            guard case ClipboardStorageError.importTooLarge = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
     func testPreImportBackupsAreCappedAtFiveMostRecentFiles() throws {
         let directory = try makeTemporaryDirectory()
         let storage = ClipboardStorage(appDirectory: directory)
