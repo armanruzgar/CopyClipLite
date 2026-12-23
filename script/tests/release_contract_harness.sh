@@ -45,6 +45,15 @@ copyclip_verify_reproducible_zip \
   "$FIRST_ZIP" \
   "$SECOND_ZIP"
 
+# Spotlight, backups and antivirus tools read files at any time.
+touch -a -t 203001010000 "$APP_DIR/Contents/MacOS/CopyClipLite" "$APP_DIR/Contents" "$APP_DIR"
+copyclip_verify_reproducible_zip \
+  "$STAGING_DIR" \
+  "$APP_DISPLAY_NAME" \
+  "$FIRST_ZIP" \
+  "$SECOND_ZIP" \
+  || fail "reading a staged file changed the ZIP"
+
 printf 'changed payload\n' >"$APP_DIR/Contents/MacOS/CopyClipLite"
 if copyclip_verify_reproducible_zip \
   "$STAGING_DIR" \

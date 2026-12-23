@@ -26,6 +26,12 @@ copyclip_create_release_zip() {
   mkdir -p "$(dirname "$destination")"
   (
     cd "$staging_dir"
+    # ditto stores when each file was last read, which any other process can change
+    # between two runs. Use the modification time instead.
+    # Children come first, because listing a folder counts as reading it.
+    find "$app_display_name.app" -depth -print0 | while IFS= read -r -d '' entry; do
+      touch -h -a -t "$(stat -f '%Sm' -t '%Y%m%d%H%M.%S' "$entry")" "$entry"
+    done
     "$ditto_command" \
       -c -k \
       --keepParent \
