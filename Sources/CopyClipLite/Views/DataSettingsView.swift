@@ -81,6 +81,10 @@ struct DataSettingsView: View {
             if let errorMessage = store.storageErrorMessage {
                 SettingsErrorText(errorMessage)
             }
+            if store.persistenceBlockedByLoadFailure {
+                Button("Read History Again") { store.retryLoadingHistory() }
+                    .disabled(store.isTransferBusy)
+            }
             if store.imageCleanupPending {
                 if store.storageErrorMessage != ClipboardStore.imageCleanupErrorMessage {
                     SettingsErrorText(ClipboardStore.imageCleanupErrorMessage)

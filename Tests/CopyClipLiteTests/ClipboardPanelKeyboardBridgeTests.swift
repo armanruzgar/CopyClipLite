@@ -384,6 +384,22 @@ final class ClipboardPanelKeyboardBridgeTests: XCTestCase {
         )
     }
 
+    func testEscapeDismissesFromAnyFocusButOnlyUnmodified() {
+        let escape = UInt16(kVK_Escape)
+        for input in [
+            input(keyCode: escape),
+            input(keyCode: escape, isEditingText: true, editorHasText: true),
+            input(keyCode: escape, preservesFocusedControlKeys: true)
+        ] {
+            XCTAssertEqual(ClipboardPanelKeyRouting.action(for: input), .dismiss)
+        }
+        for modifiers: NSEvent.ModifierFlags in [.command, .option, .shift, .control] {
+            XCTAssertNil(
+                ClipboardPanelKeyRouting.action(for: input(keyCode: escape, modifiers: modifiers))
+            )
+        }
+    }
+
     func testKeysBelongToTheInputMethodWhileTextIsBeingComposed() throws {
         let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
         editor.setMarkedText(

@@ -70,6 +70,70 @@ extension ClipboardStoreTests {
         XCTAssertEqual(store.storageErrorMessage, ClipboardStorageError.unreadableHistory.localizedDescription)
     }
 
+    func testRetryingUnreadableHistoryRestoresItWithTheClipsCopiedSince() async throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        storage.save([ClipboardItem(text: "existing")])
+        try setPermissions(0o000, of: storage)
+        defer { try? setPermissions(0o600, of: storage) }
+        let pasteboard = makePasteboard()
+        let store = makeRetryStore(pasteboard: pasteboard, storage: storage)
+        defer { store.setMonitoringEnabled(false) }
+        pasteboard.setString("new clip", forType: .string)
+        store.pollPasteboardForChanges()
+
+        XCTAssertFalse(store.retryLoadingHistory())
+        XCTAssertTrue(store.persistenceBlockedByLoadFailure)
+        XCTAssertEqual(store.items.map(\.text), ["new clip"])
+
+        try setPermissions(0o600, of: storage)
+        XCTAssertTrue(store.retryLoadingHistory())
+        XCTAssertFalse(store.persistenceBlockedByLoadFailure)
+        XCTAssertNil(store.storageErrorMessage)
+        XCTAssertEqual(store.items.map(\.text), ["new clip", "existing"])
+
+        let saved = await store.flushPendingPersist()
+        XCTAssertTrue(saved)
+        XCTAssertEqual(storage.load().map(\.text), ["new clip", "existing"])
+    }
+
+    func testRetryingUnreadableHistoryStillFinishesAnInterruptedQuitCleanup() throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        storage.save([ClipboardItem(text: "cleared"), ClipboardItem(text: "pinned", isPinned: true)])
+        let defaults = makeIsolatedDefaults()
+        defaults.set(true, forKey: "clearUnpinnedOnQuit")
+        defaults.set(true, forKey: "quitCleanupPending")
+        try setPermissions(0o000, of: storage)
+        defer { try? setPermissions(0o600, of: storage) }
+        let store = makeRetryStore(pasteboard: makePasteboard(), storage: storage, defaults: defaults)
+        defer { store.setMonitoringEnabled(false) }
+
+        try setPermissions(0o600, of: storage)
+        XCTAssertTrue(store.retryLoadingHistory())
+
+        XCTAssertEqual(store.items.map(\.text), ["pinned"])
+    }
+
+    private func setPermissions(_ permissions: Int, of storage: ClipboardStorage) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: permissions],
+            ofItemAtPath: storage.fileURL.path
+        )
+    }
+
+    private func makeRetryStore(
+        pasteboard: any ClipboardStorePasteboard,
+        storage: ClipboardStorage,
+        defaults: UserDefaults? = nil
+    ) -> ClipboardStore {
+        ClipboardStore(
+            pasteboard: pasteboard,
+            storage: storage,
+            defaults: defaults ?? makeIsolatedDefaults(),
+            sourceApplicationProvider: { nil },
+            dragStagingDirectory: makeIsolatedDragStagingDirectory()
+        )
+    }
+
     // MARK: Mixed text and image copies
 
     func testOfficeCopyWithRichTextAndRenderedImageIsRecordedAsText() async throws {

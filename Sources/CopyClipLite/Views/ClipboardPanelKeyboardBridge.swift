@@ -10,6 +10,7 @@ enum ClipboardPanelKeyAction: Equatable {
     case focusSearch
     case copySelectedWithoutFormatting
     case quickSelect(Int)
+    case dismiss
 }
 
 struct ClipboardPanelKeyInput {
@@ -98,6 +99,10 @@ enum ClipboardPanelKeyRouting {
 
         guard noModifiers else {
             return nil
+        }
+
+        if input.keyCode == 53 {
+            return .dismiss
         }
 
         guard input.focusContext != .control else {

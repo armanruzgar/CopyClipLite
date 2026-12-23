@@ -19,6 +19,7 @@ struct ClipboardPanelView: View {
     @ObservedObject var pasteTargetController: PasteTargetController
     let presentationContext: ClipboardPanelPresentationContext
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var contentFilter: ClipboardContentFilter = .all
@@ -182,7 +183,29 @@ struct ClipboardPanelView: View {
             return copySelectedWithoutFormatting()
         case let .quickSelect(number):
             return quickSelect(number)
+        case .dismiss:
+            if searchText.isEmpty {
+                dismissPanel()
+            } else {
+                searchText = ""
+            }
+            return true
         }
+    }
+
+    /// Hiding the app gives the keyboard back to the app that was in use before, which
+    /// closing a window alone does not do. It would also hide an open Settings window, so
+    /// the main window only does it when nothing else is showing.
+    private func dismissPanel() {
+        if presentationContext == .mainWindow {
+            let panelWindow = NSApp.keyWindow
+            dismissWindow(id: "main")
+            let hasOtherWindow = NSApp.windows.contains {
+                $0 !== panelWindow && $0.isVisible && $0.styleMask.contains(.titled)
+            }
+            guard !hasOtherWindow else { return }
+        }
+        NSApp.hide(nil)
     }
 
     private var emptyHistoryReason: EmptyHistoryReason {
@@ -370,6 +393,7 @@ struct ClipboardPanelView: View {
     }
 
     private func prepareForPresentation() {
+        store.retryLoadingHistory()
         if presentationContext.resetsSearchOnPresentation {
             searchText = ""
             contentFilter = .all

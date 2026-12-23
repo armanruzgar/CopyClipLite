@@ -110,9 +110,11 @@ final class ClipboardStore: ObservableObject {
     private var lastPasteboardChangeCount: Int
     private var emptyRead: (changeCount: Int, retries: Int)?
     private var lastActiveApplication: ClipboardSourceApplication?
-    private var persistenceBlockedByLoadFailure: Bool
+    /// The history file could not be read, so nothing is saved over it.
+    @Published private(set) var persistenceBlockedByLoadFailure: Bool
     private var persistenceLoadFailureMessage: String?
     private var loadRecoveryMessage: String?
+    private var owesQuitCleanup = false
     nonisolated(unsafe) private var workspaceActivationObserver: NotificationObserverToken?
     private var clearCopiedIndicatorTask: Task<Void, Never>?
     private let persistenceCoordinator: ClipboardPersistenceCoordinator
@@ -450,6 +452,14 @@ final class ClipboardStore: ObservableObject {
 
     func exportHistoryAsync(to url: URL) async throws {
         try await transferCoordinator.export(items, to: url)
+    }
+
+    /// The app's own backups are read from disk, where the import limits do not apply.
+    func isOwnBackup(_ url: URL) -> Bool {
+        func location(_ url: URL) -> URL {
+            ((url as NSURL).filePathURL ?? url).resolvingSymlinksInPath().standardizedFileURL
+        }
+        return backupInventory.urls.map(location).contains(location(url))
     }
 
     func prepareImport(from url: URL) async throws -> ClipboardImportArtifact {
@@ -954,7 +964,11 @@ final class ClipboardStore: ObservableObject {
                     sourceApplication: request.sourceApplication,
                     capturedAt: request.capturedAt
                 )
-                captureWarning = request.associatedWarning
+                // The images still in line finish moments later and must not hide this.
+                if captureWarning != ClipboardImageCaptureQueue.droppedCaptureMessage
+                    || request.associatedWarning != nil {
+                    captureWarning = request.associatedWarning
+                }
             case let .failed(message, request):
                 // A copied file is still a file when its picture cannot be stored.
                 if let fileURL = request.candidate.fileURL {
@@ -1086,7 +1100,10 @@ final class ClipboardStore: ObservableObject {
     /// The previous session ended without finishing its quit cleanup (a crash,
     /// force quit, or a failed save), so finish it before anything new is captured.
     private func completeInterruptedQuitCleanup() {
-        guard !persistenceBlockedByLoadFailure else { return }
+        guard !persistenceBlockedByLoadFailure else {
+            owesQuitCleanup = true
+            return
+        }
         let previousItems = items
         items = Self.itemsAfterQuitCleanup(items)
         thumbnailCache = ClipboardThumbnailCache()
@@ -1242,6 +1259,44 @@ final class ClipboardStore: ObservableObject {
         if items != oldItems {
             persist()
         }
+    }
+
+    /// Reads the history file again after it could not be read at launch, and adds the
+    /// clips copied since then. Does nothing when the history loaded normally.
+    @discardableResult
+    func retryLoadingHistory() -> Bool {
+        guard persistenceBlockedByLoadFailure else { return true }
+        guard !isTransferBusy else { return false }
+
+        let loadedItems: [ClipboardItem]
+        switch storage.loadResult() {
+        case let .success(items):
+            loadedItems = owesQuitCleanup ? Self.itemsAfterQuitCleanup(items) : items
+            loadRecoveryMessage = nil
+            storageErrorMessage = nil
+        case let .failure(error):
+            storageErrorMessage = error.localizedDescription
+            guard case .invalidHistory(backupFileName: .some) = error else {
+                persistenceLoadFailureMessage = error.localizedDescription
+                return false
+            }
+            // The damaged file was quarantined and storage accepts writes again.
+            loadedItems = []
+            loadRecoveryMessage = error.localizedDescription
+        }
+
+        persistenceBlockedByLoadFailure = false
+        persistenceLoadFailureMessage = nil
+        items = ClipboardHistoryRules.merging(existing: loadedItems, imported: items)
+        thumbnailCache = ClipboardThumbnailCache()
+        pruneHistory()
+        if owesQuitCleanup {
+            owesQuitCleanup = false
+            purgeBackupsReportingFailure()
+        }
+        refreshBackupInventory()
+        persist()
+        return true
     }
 
     private func persist() {

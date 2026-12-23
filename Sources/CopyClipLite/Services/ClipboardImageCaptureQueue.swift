@@ -39,6 +39,9 @@ final class ClipboardImageCaptureQueue {
         }
     }
 
+    static let droppedCaptureMessage =
+        "An image clip was skipped because too many images were copied at once."
+
     private let processor: any ClipboardImageProcessing
     private let maximumPendingCaptures: Int
     private var pending: [PendingRequest] = []
@@ -65,7 +68,9 @@ final class ClipboardImageCaptureQueue {
     ) {
         let queuedCapacity = maximumPendingCaptures - (worker == nil ? 0 : 1)
         while pending.count >= max(queuedCapacity, 0), !pending.isEmpty {
-            pending.removeFirst()
+            // Reported like any other failure, so the text or file copied with it is kept.
+            let dropped = pending.removeFirst()
+            dropped.deliver(.failed(Self.droppedCaptureMessage, dropped.request))
         }
         pending.append(
             PendingRequest(

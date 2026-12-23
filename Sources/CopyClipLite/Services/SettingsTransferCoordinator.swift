@@ -12,6 +12,7 @@ final class SettingsTransferCoordinator: ObservableObject {
 
     private var task: Task<Void, Never>?
     private var droppedLoadProgress: Progress?
+    private var droppedProvider: NSItemProvider?
     private var droppedLoadGeneration: UInt64 = 0
     /// Runs once a dropped file's provider callback has been handled, including a stale one that is ignored.
     var droppedLoadCallbackHandled: (@MainActor () -> Void)?
@@ -63,8 +64,43 @@ final class SettingsTransferCoordinator: ObservableObject {
         store: ClipboardStore
     ) {
         guard beginTransfer(store: store) else { return }
-        let generation = droppedLoadGeneration
         isLoadingDroppedImport = true
+        guard provider.canLoadObject(ofClass: URL.self) else {
+            loadDroppedData(from: provider, sourceFileName: sourceFileName, store: store)
+            return
+        }
+        // Dropping one of the app's own backups has to work like choosing it does, and
+        // only the file itself, not its data, shows that it is one.
+        let generation = droppedLoadGeneration
+        droppedProvider = provider
+        droppedLoadProgress = provider.loadObject(ofClass: URL.self) { [weak self, store] url, _ in
+            Task { @MainActor [weak self, store, url, sourceFileName] in
+                guard let self, self.droppedLoadGeneration == generation,
+                      let provider = self.droppedProvider else { return }
+                self.droppedProvider = nil
+                self.droppedLoadProgress = nil
+                if let url, store.isOwnBackup(url) {
+                    self.runTransfer(cancellationMessage: "Import cancelled.") { state in
+                        let artifact = try await store.prepareImport(from: url)
+                        try state.presentImport(artifact, store: store)
+                    }
+                } else {
+                    self.loadDroppedData(
+                        from: provider,
+                        sourceFileName: sourceFileName,
+                        store: store
+                    )
+                }
+            }
+        }
+    }
+
+    private func loadDroppedData(
+        from provider: NSItemProvider,
+        sourceFileName: String,
+        store: ClipboardStore
+    ) {
+        let generation = droppedLoadGeneration
         droppedLoadProgress = provider.loadDataRepresentation(
             forTypeIdentifier: UTType.json.identifier
         ) { [weak self, store] data, error in
@@ -96,6 +132,7 @@ final class SettingsTransferCoordinator: ObservableObject {
             droppedLoadGeneration &+= 1
             droppedLoadProgress?.cancel()
             droppedLoadProgress = nil
+            droppedProvider = nil
             isLoadingDroppedImport = false
             isTransferring = false
             message = "Import cancelled."

@@ -263,13 +263,20 @@ extension ClipboardStoreTests {
             store.pollPasteboardForChanges()
         }
 
-        await waitForState(of: store, "eight captures") { store.items.count >= 8 }
+        await waitForState(of: store, "eight images") {
+            store.items.filter(\.isImage).count >= 8
+        }
 
-        XCTAssertEqual(store.items.count, 8)
         XCTAssertEqual(
-            Set(store.items.map(\.text)),
+            Set(store.items.filter(\.isImage).map(\.text)),
             Set(["capture-0"] + (13..<20).map { "capture-\($0)" })
         )
+        XCTAssertEqual(
+            store.items.filter { !$0.isImage }.map(\.text),
+            (1..<13).reversed().map { "capture-\($0)" },
+            "Text copied with an image that did not fit in the queue is kept"
+        )
+        XCTAssertEqual(store.captureWarning, ClipboardImageCaptureQueue.droppedCaptureMessage)
         let allStarted = await processor.started()
         XCTAssertEqual(allStarted, [Data([0])] + (13..<20).map { Data([UInt8($0)]) })
     }

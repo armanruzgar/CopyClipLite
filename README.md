@@ -61,6 +61,7 @@ Type to search, arrow to what you want, press <kbd>Return</kbd>.
 | <kbd>⌘</kbd><kbd>F</kbd> | Focus search |
 | <kbd>⌘</kbd><kbd>P</kbd> | Pin or unpin |
 | <kbd>⌘</kbd><kbd>⌫</kbd> | Delete |
+| <kbd>Esc</kbd> | Clear the search, or close the panel when it is empty |
 
 <kbd>⇧</kbd>-click a range or <kbd>⌘</kbd>-click to toggle rows, then pin, unpin or delete the whole
 selection at once. Drag any row straight into another app — text lands as text, images as PNG files.

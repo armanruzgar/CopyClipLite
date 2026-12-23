@@ -71,6 +71,44 @@ final class SettingsTransferStateTests: XCTestCase {
         XCTAssertEqual(store.items.map(\.text), ["existing"])
     }
 
+    func testDroppingAnOwnBackupOverTheImportLimitWorksButACopyElsewhereDoesNot() async throws {
+        let directory = try makeTemporaryDirectory()
+        let storage = ClipboardStorage(appDirectory: directory.appendingPathComponent("Store"))
+        let backupURL = try storage.backup([ClipboardItem(text: "kept")], reason: "pre-import")
+        let handle = try FileHandle(forWritingTo: backupURL)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(repeating: 0x20, count: ClipboardStorage.maximumImportBytes))
+        try handle.close()
+        let copyURL = directory.appendingPathComponent(backupURL.lastPathComponent)
+        try FileManager.default.copyItem(at: backupURL, to: copyURL)
+        let store = ClipboardStore(
+            pasteboard: StubStorePasteboard(),
+            storage: storage,
+            defaults: makeIsolatedDefaults(),
+            sourceApplicationProvider: { nil },
+            dragStagingDirectory: makeIsolatedDragStagingDirectory()
+        )
+
+        let state = SettingsTransferCoordinator()
+        state.loadDroppedImport(from: try fileProvider(for: backupURL), sourceFileName: "a", store: store)
+        await waitForTransferToFinish(state)
+        XCTAssertNil(state.error)
+        XCTAssertEqual(state.pendingImportPlan?.artifact.items.map(\.text), ["kept"])
+
+        let copyState = SettingsTransferCoordinator()
+        copyState.loadDroppedImport(from: try fileProvider(for: copyURL), sourceFileName: "b", store: store)
+        await waitForTransferToFinish(copyState)
+        XCTAssertEqual(copyState.error, ClipboardStorageError.importTooLarge.localizedDescription)
+        XCTAssertNil(copyState.pendingImportPlan)
+    }
+
+    /// Offers a file the way Finder does: its data and its location.
+    private func fileProvider(for url: URL) throws -> NSItemProvider {
+        let provider = provider(returning: try Data(contentsOf: url))
+        provider.registerObject(url as NSURL, visibility: .all)
+        return provider
+    }
+
     func testDroppedJSONLoadFailureDoesNotStartConfirmationOrMutateHistory() async throws {
         let store = try makeStore(items: [ClipboardItem(text: "existing")])
         let provider = NSItemProvider()
