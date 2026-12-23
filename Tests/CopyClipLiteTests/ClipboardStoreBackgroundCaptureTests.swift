@@ -78,6 +78,11 @@ final class ThreadSafeCapturePasteboard: ClipboardStorePasteboard, @unchecked Se
         }
     }
 
+    /// The system pasteboard only counts clears, so a late extra type is not a new change.
+    func addTypeKeepingChangeCount(_ type: NSPasteboard.PasteboardType) {
+        lock.withLock { values[type] = Data() }
+    }
+
     func replaceContents(with string: String) {
         lock.withLock {
             values = [.string: Data(string.utf8)]

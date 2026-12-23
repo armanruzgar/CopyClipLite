@@ -31,14 +31,31 @@ enum ClipboardPanelKeyRouting {
         for event: NSEvent,
         firstResponder: NSResponder?
     ) -> ClipboardPanelKeyAction? {
-        action(
+        // Return and the arrows choose a candidate while an input method is composing.
+        if let editor = firstResponder as? NSTextInputClient, editor.hasMarkedText() {
+            return nil
+        }
+        return action(
             for: ClipboardPanelKeyInput(
                 keyCode: event.keyCode,
-                charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+                charactersIgnoringModifiers: shortcutCharacters(for: event),
                 modifierFlags: event.modifierFlags,
                 focusContext: focusContext(for: firstResponder)
             )
         )
+    }
+
+    /// Some layouts type something else while Command is held: Russian and Greek switch to
+    /// Latin letters, and "Dvorak - QWERTY ⌘" switches to QWERTY. Menus match shortcuts
+    /// against what the key types with Command, so the panel does too.
+    @MainActor
+    private static func shortcutCharacters(for event: NSEvent) -> String? {
+        guard event.modifierFlags.contains(.command),
+              let characters = event.characters(byApplyingModifiers: .command),
+              !characters.isEmpty else {
+            return event.charactersIgnoringModifiers
+        }
+        return characters
     }
 
     @MainActor
@@ -58,15 +75,12 @@ enum ClipboardPanelKeyRouting {
             return .focusSearch
         }
 
-        if commandOnly,
-           let characters = input.charactersIgnoringModifiers,
-           let number = Int(characters),
-           (1...9).contains(number) {
-            return .quickSelect(number)
-        }
-
         if commandOnly, input.charactersIgnoringModifiers?.lowercased() == "p" {
             return .togglePinSelected
+        }
+
+        if commandOnly, let number = quickSelectionNumber(for: input) {
+            return .quickSelect(number)
         }
 
         if commandOnly, input.keyCode == 51 || input.keyCode == 117 {
@@ -101,6 +115,18 @@ enum ClipboardPanelKeyRouting {
             return nil
         }
     }
+
+    /// French and Czech keyboards, among others, need Shift for digits, so a key in the
+    /// number row counts as its digit whatever it types.
+    private static func quickSelectionNumber(for input: ClipboardPanelKeyInput) -> Int? {
+        if let number = input.charactersIgnoringModifiers.flatMap({ Int($0) }) {
+            return (1...9).contains(number) ? number : nil
+        }
+        return numberRowKeyCodes.firstIndex(of: input.keyCode).map { $0 + 1 }
+    }
+
+    /// The physical 1 to 9 keys, in order.
+    private static let numberRowKeyCodes: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
 
     static func handle(
         _ input: ClipboardPanelKeyInput,

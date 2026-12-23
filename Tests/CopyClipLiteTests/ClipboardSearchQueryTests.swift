@@ -61,4 +61,18 @@ final class ClipboardSearchQueryTests: XCTestCase {
         XCTAssertNil(query.applicationName)
         XCTAssertEqual(query.freeText, "app:")
     }
+
+    func testSearchIgnoresAccentsAndCase() {
+        let item = ClipboardItem(
+            text: "Réunion au café",
+            sourceApplication: ClipboardSourceApplication(
+                bundleIdentifier: "com.example.Editor",
+                name: "Éditeur"
+            )
+        )
+
+        XCTAssertTrue(ClipboardSearchQuery("CAFE").matches(item))
+        XCTAssertTrue(ClipboardSearchQuery("app:editeur reunion").matches(item))
+        XCTAssertFalse(ClipboardSearchQuery("cafes").matches(item))
+    }
 }

@@ -185,7 +185,7 @@ extension ClipboardStoreTests {
         XCTAssertNotNil(store.captureWarning)
     }
 
-    func testFailedSpeculativeImageFileFallsBackToTextWithoutWarning() async throws {
+    func testFailedSpeculativeImageFileFallsBackToTheFileWithoutWarning() async throws {
         let directory = try makeTemporaryDirectory()
         let storage = ClipboardStorage(appDirectory: directory.appendingPathComponent("Store"))
         let invalidImageURL = directory.appendingPathComponent("invalid.png")
@@ -205,7 +205,7 @@ extension ClipboardStoreTests {
         store.pollPasteboardForChanges()
         try await waitForCapturedItem(in: store)
 
-        XCTAssertEqual(store.items.first?.text, "preserve file label")
+        XCTAssertEqual(store.items.first?.linkURL, invalidImageURL.standardizedFileURL)
         XCTAssertNil(store.captureWarning)
     }
 

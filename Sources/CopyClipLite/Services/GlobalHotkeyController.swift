@@ -179,7 +179,7 @@ final class GlobalHotkeyController: ObservableObject {
         registrar: any GlobalHotkeyRegistering,
         defaults: UserDefaults = .standard
     ) {
-        self.config = config.validationError == nil ? config : .default
+        self.config = config.registrationError == nil ? config : .default
         self.registrar = registrar
         self.defaults = defaults
 
@@ -195,7 +195,9 @@ final class GlobalHotkeyController: ObservableObject {
     }
 
     func updateConfig(_ newConfig: HotkeyConfig) {
-        guard let validationError = newConfig.validationError else {
+        // The current shortcut may predate a rule that a new one has to follow.
+        let error = newConfig == config ? newConfig.registrationError : newConfig.validationError
+        guard let error else {
             if newConfig == config, registrar.isRegistered {
                 newConfig.save(to: defaults)
                 isRegistered = true
@@ -205,7 +207,7 @@ final class GlobalHotkeyController: ObservableObject {
             applyRegistration(of: newConfig, persist: true)
             return
         }
-        errorMessage = validationError.localizedDescription
+        errorMessage = error.localizedDescription
     }
 
     func setRecording(_ isRecording: Bool) {

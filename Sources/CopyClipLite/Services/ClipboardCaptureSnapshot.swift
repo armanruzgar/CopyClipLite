@@ -74,7 +74,9 @@ final class ClipboardCaptureReadQueue: @unchecked Sendable {
         self.pasteboard = pasteboard
     }
 
-    /// Delivers nil when the pasteboard changed after `expectedChangeCount` was observed.
+    /// Delivers nil when the pasteboard changed after `expectedChangeCount` was observed,
+    /// or when its source marked the copy private while it was being read. Adding a type
+    /// does not move the change count, so the marker has to be looked for again.
     func read(
         expectedChangeCount: Int,
         completion: @escaping @MainActor @Sendable (ClipboardCaptureSnapshot?) -> Void
@@ -83,7 +85,9 @@ final class ClipboardCaptureReadQueue: @unchecked Sendable {
             let snapshot = lock.withLock { () -> ClipboardCaptureSnapshot? in
                 guard pasteboard.changeCount == expectedChangeCount else { return nil }
                 let snapshot = ClipboardCaptureReader.snapshot(from: pasteboard)
-                return pasteboard.changeCount == expectedChangeCount ? snapshot : nil
+                let isPrivate = ClipboardCaptureReader.isMarkedPrivate(pasteboard.types)
+                let isUnchanged = pasteboard.changeCount == expectedChangeCount
+                return isUnchanged && !isPrivate ? snapshot : nil
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

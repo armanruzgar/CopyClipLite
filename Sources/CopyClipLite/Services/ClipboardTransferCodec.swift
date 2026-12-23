@@ -266,7 +266,10 @@ enum ClipboardTransferCodec {
             try validateLinkURL(linkURL)
             return ClipboardItem(
                 id: id,
-                link: ClipboardLinkContent(url: linkURL, title: transfer.linkTitle),
+                link: ClipboardLinkContent(
+                    url: linkURL,
+                    title: ClipboardLinkContent.boundedTitle(transfer.linkTitle)
+                ),
                 createdAt: createdAt,
                 lastCopiedAt: lastCopiedAt,
                 isPinned: transfer.isPinned ?? false,

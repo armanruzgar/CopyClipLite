@@ -5,6 +5,7 @@ struct ClipboardPanelHeader: View {
     @ObservedObject var store: ClipboardStore
     let showsOpenMainWindowButton: Bool
     let openMainWindow: () -> Void
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 10) {
@@ -44,7 +45,12 @@ struct ClipboardPanelHeader: View {
             .buttonStyle(.borderless)
             .help("Monitoring")
             .accessibilityLabel("Monitoring")
-            SettingsLink {
+            // The app has no Dock icon, so it is often not the active app here, and
+            // SettingsLink would then open the window behind everything else.
+            Button {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                openSettings()
+            } label: {
                 Image(systemName: "gearshape").frame(width: 22, height: 22)
             }
             .buttonStyle(.borderless)

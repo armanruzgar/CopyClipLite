@@ -384,6 +384,74 @@ final class ClipboardPanelKeyboardBridgeTests: XCTestCase {
         )
     }
 
+    func testKeysBelongToTheInputMethodWhileTextIsBeingComposed() throws {
+        let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
+        editor.setMarkedText(
+            "にほん",
+            selectedRange: NSRange(location: 3, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+        XCTAssertTrue(editor.hasMarkedText())
+        for keyCode in [kVK_Return, kVK_DownArrow, kVK_UpArrow, kVK_ANSI_KeypadEnter] {
+            let event = try keyEvent(keyCode: UInt16(keyCode))
+            XCTAssertNil(ClipboardPanelKeyRouting.action(for: event, firstResponder: editor))
+        }
+
+        editor.unmarkText()
+        XCTAssertEqual(
+            ClipboardPanelKeyRouting.action(
+                for: try keyEvent(keyCode: UInt16(kVK_Return)),
+                firstResponder: editor
+            ),
+            .copySelected
+        )
+    }
+
+    func testCommandShortcutsFollowWhatTheKeyTypesWithCommand() throws {
+        let cases: [(Int, String, NSEvent.ModifierFlags, ClipboardPanelKeyAction)] = [
+            (kVK_ANSI_F, "а", .command, .focusSearch),
+            (kVK_ANSI_P, "з", .command, .togglePinSelected),
+            (kVK_ANSI_V, "М", [.command, .shift], .copySelectedWithoutFormatting),
+            // Dvorak - QWERTY ⌘ types these without Command and QWERTY with it.
+            (kVK_ANSI_F, "u", .command, .focusSearch),
+            (kVK_ANSI_P, "l", .command, .togglePinSelected),
+            (kVK_ANSI_V, "K", [.command, .shift], .copySelectedWithoutFormatting),
+        ]
+        for (keyCode, characters, modifiers, expected) in cases {
+            let event = try keyEvent(
+                keyCode: UInt16(keyCode),
+                characters: characters,
+                modifiers: modifiers
+            )
+            XCTAssertEqual(
+                ClipboardPanelKeyRouting.action(for: event, firstResponder: nil),
+                expected,
+                characters
+            )
+        }
+    }
+
+    func testNumberShortcutsWorkWhereDigitsNeedShift() throws {
+        // The unshifted number row of a French AZERTY keyboard.
+        let row: [(Int, String)] = [
+            (kVK_ANSI_1, "&"), (kVK_ANSI_2, "é"), (kVK_ANSI_3, "\""), (kVK_ANSI_4, "'"),
+            (kVK_ANSI_5, "("), (kVK_ANSI_6, "§"), (kVK_ANSI_7, "è"), (kVK_ANSI_8, "!"),
+            (kVK_ANSI_9, "ç"),
+        ]
+        for (index, key) in row.enumerated() {
+            let event = try keyEvent(
+                keyCode: UInt16(key.0),
+                characters: key.1,
+                modifiers: .command
+            )
+            XCTAssertEqual(
+                ClipboardPanelKeyRouting.action(for: event, firstResponder: nil),
+                .quickSelect(index + 1),
+                key.1
+            )
+        }
+    }
+
     private func keyEvent(
         keyCode: UInt16,
         characters: String = "",

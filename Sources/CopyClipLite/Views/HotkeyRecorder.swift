@@ -116,6 +116,16 @@ final class HotkeyRecorderView: NSButton {
         return true
     }
 
+    /// Shortcuts with Command reach the views and then the menus before `keyDown`, so
+    /// without this ⌘Q would quit the app and ⌘W close the window instead of being recorded.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isRecording, event.type == .keyDown else {
+            return super.performKeyEquivalent(with: event)
+        }
+        keyDown(with: event)
+        return true
+    }
+
     override func keyDown(with event: NSEvent) {
         guard isRecording else {
             super.keyDown(with: event)

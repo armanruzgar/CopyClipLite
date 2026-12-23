@@ -67,7 +67,7 @@ struct WelcomeView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
 
-            Text("CopyClip Lite keeps running from the menu bar without a Dock icon. You can pause or clear monitoring at any time.")
+            Text("CopyClip Lite keeps running from the menu bar without a Dock icon. You can pause monitoring or clear your history at any time.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

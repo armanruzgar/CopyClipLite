@@ -56,7 +56,21 @@ struct HotkeyConfig: Codable, Equatable {
         return parts.joined()
     }
 
+    /// Why this shortcut may not be recorded, or nil when it is fine.
     var validationError: HotkeyConfigValidationError? {
+        if let error = registrationError {
+            return error
+        }
+        if Self.punctuationAndNavigationKeyCodes.contains(keyCode),
+           modifiers & ~shiftKey == cmdKey || modifiers & ~shiftKey == optionKey {
+            return .unsafeEditingShortcut
+        }
+        return nil
+    }
+
+    /// Why this shortcut may not be used at all. A shortcut saved before punctuation keys
+    /// were checked keeps working, so it only has to pass this.
+    var registrationError: HotkeyConfigValidationError? {
         guard (0...127).contains(keyCode) else {
             return .keyCodeOutOfRange
         }
@@ -155,6 +169,19 @@ struct HotkeyConfig: Codable, Equatable {
         case kVK_F10: return "F10"
         case kVK_F11: return "F11"
         case kVK_F12: return "F12"
+        case kVK_F13: return "F13"
+        case kVK_F14: return "F14"
+        case kVK_F15: return "F15"
+        case kVK_F16: return "F16"
+        case kVK_F17: return "F17"
+        case kVK_F18: return "F18"
+        case kVK_F19: return "F19"
+        case kVK_F20: return "F20"
+        case kVK_Home: return "↖"
+        case kVK_End: return "↘"
+        case kVK_PageUp: return "⇞"
+        case kVK_PageDown: return "⇟"
+        case kVK_Help: return "Help"
         default:
             return "Key\(keyCode)"
         }
@@ -182,7 +209,7 @@ struct HotkeyConfig: Codable, Equatable {
     private static func savedConfig(in defaults: UserDefaults) -> HotkeyConfig? {
         guard let data = defaults.data(forKey: DefaultsKey.hotkeyConfig),
               let config = try? JSONDecoder().decode(HotkeyConfig.self, from: data),
-              config.validationError == nil else {
+              config.registrationError == nil else {
             return nil
         }
         return config
@@ -223,6 +250,21 @@ struct HotkeyConfig: Codable, Equatable {
         kVK_ForwardDelete, kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow,
         kVK_DownArrow, kVK_Escape
     ])
+
+    /// ⌘, opens settings and ⌘` switches windows in every app, and Option with these keys
+    /// types a character. Control with them does neither, so it stays available.
+    private static let punctuationAndNavigationKeyCodes: Set<Int> = [
+        kVK_ANSI_Comma, kVK_ANSI_Period, kVK_ANSI_Slash, kVK_ANSI_Semicolon,
+        kVK_ANSI_Quote, kVK_ANSI_LeftBracket, kVK_ANSI_RightBracket, kVK_ANSI_Backslash,
+        kVK_ANSI_Grave, kVK_ANSI_Minus, kVK_ANSI_Equal, kVK_ISO_Section,
+        kVK_JIS_Yen, kVK_JIS_Underscore, kVK_JIS_KeypadComma,
+        kVK_ANSI_Keypad0, kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3,
+        kVK_ANSI_Keypad4, kVK_ANSI_Keypad5, kVK_ANSI_Keypad6, kVK_ANSI_Keypad7,
+        kVK_ANSI_Keypad8, kVK_ANSI_Keypad9, kVK_ANSI_KeypadDecimal,
+        kVK_ANSI_KeypadMultiply, kVK_ANSI_KeypadPlus, kVK_ANSI_KeypadMinus,
+        kVK_ANSI_KeypadDivide, kVK_ANSI_KeypadEquals, kVK_ANSI_KeypadEnter,
+        kVK_ANSI_KeypadClear, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown
+    ]
 
     private struct UnsafeShortcut: Hashable {
         let keyCode: Int

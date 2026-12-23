@@ -159,6 +159,16 @@ struct ClipboardItem: Identifiable, Codable, Hashable, Sendable {
         link?.url
     }
 
+    /// Only a link clip has a title; setting one on any other clip does nothing.
+    var linkTitle: String? {
+        get { link?.title }
+        set {
+            guard case var .link(value) = content else { return }
+            value.title = newValue
+            content = .link(value)
+        }
+    }
+
     var isFileClip: Bool {
         link?.isFileURL == true
     }
@@ -370,8 +380,7 @@ struct ClipboardItem: Identifiable, Codable, Hashable, Sendable {
 
         switch contentKind {
         case .text:
-            let countText = text.count == 1 ? "1 character" : "\(text.count) characters"
-            return [countText, copies, sourceName]
+            return [text.copyClipCharacterCountText, copies, sourceName]
                 .compactMap { $0 }
                 .joined(separator: " · ")
         case .link:

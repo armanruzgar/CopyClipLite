@@ -1083,10 +1083,11 @@ final class ClipboardStorageTests: XCTestCase {
         )
 
         XCTAssertThrowsError(try storage.export([corruptItem], to: exportURL)) { error in
-            XCTAssertEqual(
-                error as? ClipboardStorageError,
-                .incompatibleExport("an image clip is not a valid canonical PNG")
-            )
+            guard case let .incompatibleExport(reason) = error as? ClipboardStorageError else {
+                return XCTFail("Expected incompatible export, got \(error)")
+            }
+            XCTAssertTrue(reason.hasPrefix("1 image clip has a damaged image file: Image (1 x 1"), reason)
+            XCTAssertTrue(reason.hasSuffix("Delete it from the history, then export again."), reason)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: exportURL.path))
     }
@@ -1303,6 +1304,57 @@ final class ClipboardStorageTests: XCTestCase {
             XCTAssertTrue(reason.contains("Delete or unpin large image clips"), reason)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: exportURL.path))
+    }
+
+    func testStagedManifestLeftByACrashIsRemovedOnLoad() throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        storage.save([ClipboardItem(text: "kept")])
+        let directory = storage.fileURL.deletingLastPathComponent()
+        let orphan = directory.appendingPathComponent(".clipboard-history-\(UUID().uuidString).pending")
+        let unrelated = directory.appendingPathComponent(".unrelated.pending")
+        try Data("deleted secret".utf8).write(to: orphan)
+        try Data("keep".utf8).write(to: unrelated)
+
+        XCTAssertEqual(storage.load().map(\.text), ["kept"])
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelated.path))
+    }
+
+    func testBackupLeavesOutImagesThatCannotBeDecoded() throws {
+        let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
+        let damaged = ClipboardItem(
+            image: ClipboardImagePayload(data: Data([0x89, 0x50, 0x4E, 0x47]), width: 1, height: 1)
+        )
+
+        let backupURL = try storage.backup(
+            [ClipboardItem(text: "kept"), damaged],
+            reason: "pre-import"
+        )
+
+        XCTAssertEqual(try storage.importItems(from: backupURL).map(\.text), ["kept"])
+    }
+
+    func testExportNamesEveryDamagedImage() throws {
+        let directory = try makeTemporaryDirectory()
+        let storage = ClipboardStorage(appDirectory: directory.appendingPathComponent("Store"))
+        let damaged = ["first caption", "second caption"].map {
+            ClipboardItem(
+                text: $0,
+                image: ClipboardImagePayload(data: Data([0x89, 0x50, 0x4E, 0x47]), width: 1, height: 1)
+            )
+        }
+
+        XCTAssertThrowsError(
+            try storage.export(damaged, to: directory.appendingPathComponent("export.json"))
+        ) { error in
+            guard case let .incompatibleExport(reason) = error as? ClipboardStorageError else {
+                return XCTFail("Expected incompatible export, got \(error)")
+            }
+            XCTAssertTrue(reason.contains("first caption"), reason)
+            XCTAssertTrue(reason.contains("second caption"), reason)
+            XCTAssertTrue(reason.contains("Delete them from the history"), reason)
+        }
     }
 
     private func makeTemporaryDirectory() throws -> URL {

@@ -263,6 +263,30 @@ final class ClipboardImageProcessorTests: XCTestCase {
         )
     }
 
+    func testDownscaledSizeNeverExceedsThePixelBudgetAfterRounding() throws {
+        // Each of these used to round its short side up to just over the budget, which
+        // refused the image instead of downscaling it.
+        for (width, height) in [(1_032, 16_258), (1_224, 13_708), (12_032, 2_048)] {
+            let maximum = ClipboardImageProcessor.maximumOutputDimension(width: width, height: height)
+            let shortSide = (Double(min(width, height)) * Double(maximum) / Double(max(width, height)))
+                .rounded()
+            XCTAssertLessThanOrEqual(
+                Int(shortSide) * maximum,
+                ClipboardImageProcessor.maximumPixelCount,
+                "\(width)x\(height)"
+            )
+        }
+
+        let payload = try ClipboardImageProcessor.process(
+            ClipboardImageCandidate(data: try makeSolidPNGData(width: 1_032, height: 16_258), isPNG: true)
+        )
+        XCTAssertLessThanOrEqual(
+            payload.width * payload.height,
+            ClipboardImageProcessor.maximumPixelCount
+        )
+        XCTAssertGreaterThan(payload.height, 16_200)
+    }
+
     private func makePNGData(width: Int, height: Int) throws -> Data {
         let bitmap = try makeBitmap(width: width, height: height)
         return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))

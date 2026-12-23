@@ -31,6 +31,7 @@ struct ClipboardPanelView: View {
         let visible = store.visibleItems(matching: searchText, filter: contentFilter)
         let pinned = visible.filter(\.isPinned)
         let recent = visible.filter { !$0.isPinned }
+        let selected = visible.filter { selection.selectedIDs.contains($0.id) }
 
         return VStack(spacing: 0) {
             ClipboardPanelHeader(
@@ -66,8 +67,8 @@ struct ClipboardPanelView: View {
                 historySummary: store.historySummaryText,
                 clearableItemCount: clearableItemCount,
                 keepPinnedOnClear: store.keepPinnedOnClear,
-                selectedItemCount: selectedItems.count,
-                selectedPinnedCount: selectedItems.filter(\.isPinned).count,
+                selectedItemCount: selected.count,
+                selectedPinnedCount: selected.filter(\.isPinned).count,
                 pinSelection: { setSelectionPinned(true) },
                 unpinSelection: { setSelectionPinned(false) },
                 requestDeleteSelection: requestDeleteSelection,
@@ -374,7 +375,9 @@ struct ClipboardPanelView: View {
             contentFilter = .all
         }
         focusSearch()
-        reconcileSelection()
+        // Opening always starts at the top, so Return uses the most relevant clip rather
+        // than whichever one was selected last time.
+        selection = .single(displayedItems().first?.id)
     }
 
     private func activate(_ item: ClipboardItem) {

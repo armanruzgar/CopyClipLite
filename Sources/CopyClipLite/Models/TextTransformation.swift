@@ -15,14 +15,6 @@ enum TextTransformation: String, CaseIterable, Identifiable {
         }
     }
 
-    var iconName: String {
-        switch self {
-        case .uppercase: return "textformat.size"
-        case .lowercase: return "textformat.size"
-        case .titleCase: return "textformat.size"
-        }
-    }
-
     func applied(to text: String) -> String {
         switch self {
         case .uppercase:

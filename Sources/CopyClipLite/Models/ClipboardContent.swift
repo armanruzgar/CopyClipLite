@@ -20,6 +20,13 @@ struct ClipboardLinkContent: Hashable, Sendable {
     /// A page title for a web link, or the display name for a file.
     var title: String?
 
+    static let maximumTitleCharacters = 1_000
+
+    /// A page chooses its own title, so it is cut to a length that is safe to store and draw.
+    static func boundedTitle(_ title: String?) -> String? {
+        title.map { String($0.prefix(maximumTitleCharacters)) }
+    }
+
     var isFileURL: Bool {
         url.isFileURL
     }

@@ -161,6 +161,9 @@ enum ClipboardHistoryRules {
             existing.copyCount = incrementedCopyCount(existing.copyCount)
             if isNewestRepresentation {
                 existing.sourceApplication = sourceApplication ?? existing.sourceApplication
+                if let title = link.title {
+                    existing.linkTitle = title
+                }
             }
             insert(existing, byLastCopiedAtInto: &items)
         } else {

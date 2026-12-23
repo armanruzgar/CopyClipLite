@@ -73,6 +73,38 @@ final class HotkeyRecorderTests: XCTestCase {
         )
     }
 
+    func testRecordingTakesKeyEquivalentsBeforeTheMenuDoes() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 80),
+            styleMask: .titled,
+            backing: .buffered,
+            defer: false
+        )
+        let view = HotkeyRecorderView()
+        window.contentView = view
+        var recorded: [HotkeyConfig] = []
+        view.onChange = { recorded.append($0) }
+        let quit = try keyEvent(
+            keyCode: UInt16(kVK_ANSI_Q), characters: "q", modifiers: .command
+        )
+        XCTAssertFalse(view.performKeyEquivalent(with: quit))
+
+        view.performClick(nil)
+        XCTAssertTrue(view.performKeyEquivalent(with: quit))
+        XCTAssertEqual(view.title, "Add another modifier")
+        XCTAssertTrue(recorded.isEmpty)
+
+        let accepted = try keyEvent(
+            keyCode: UInt16(kVK_ANSI_K), characters: "k", modifiers: [.command, .shift, .option]
+        )
+        XCTAssertTrue(view.performKeyEquivalent(with: accepted))
+        XCTAssertEqual(
+            recorded,
+            [HotkeyConfig(keyCode: kVK_ANSI_K, modifiers: cmdKey | shiftKey | optionKey)]
+        )
+        XCTAssertFalse(view.performKeyEquivalent(with: quit))
+    }
+
     private func keyEvent(
         keyCode: UInt16,
         characters: String,

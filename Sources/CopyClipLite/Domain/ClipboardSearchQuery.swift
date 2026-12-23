@@ -28,14 +28,14 @@ struct ClipboardSearchQuery: Equatable, Sendable {
     func matches(_ item: ClipboardItem) -> Bool {
         guard let applicationName else {
             return freeText.isEmpty
-                || item.searchableText.localizedCaseInsensitiveContains(freeText)
+                || item.searchableText.localizedStandardContains(freeText)
         }
-        guard item.sourceApplication?.name.localizedCaseInsensitiveContains(applicationName)
+        guard item.sourceApplication?.name.localizedStandardContains(applicationName)
                 == true else {
             return false
         }
         return freeText.isEmpty
-            || contentText(for: item).localizedCaseInsensitiveContains(freeText)
+            || contentText(for: item).localizedStandardContains(freeText)
     }
 
     private static func parseScope(

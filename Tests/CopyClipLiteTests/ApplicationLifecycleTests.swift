@@ -124,4 +124,23 @@ final class ApplicationLifecycleTests: XCTestCase {
     private func makePasteboard() -> StubStorePasteboard {
         StubStorePasteboard()
     }
+
+    func testReopeningTheRunningAppShowsTheMainWindow() {
+        let delegate = AppDelegate(
+            hasCompletedWelcome: { true },
+            applyAccessoryActivationPolicy: {},
+            activateApplication: {},
+            cleanupWithoutStore: {}
+        )
+        XCTAssertTrue(
+            delegate.applicationShouldHandleReopen(.shared, hasVisibleWindows: false),
+            "Before the scenes exist, AppKit handles it"
+        )
+
+        var openCount = 0
+        delegate.openMainWindow = { openCount += 1 }
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(.shared, hasVisibleWindows: false))
+        XCTAssertFalse(delegate.applicationShouldHandleReopen(.shared, hasVisibleWindows: true))
+        XCTAssertEqual(openCount, 2)
+    }
 }

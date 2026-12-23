@@ -163,6 +163,19 @@ final class ClipboardLinkClipTests: XCTestCase {
         }
     }
 
+    func testImportedLinkTitleIsBounded() throws {
+        let item = ClipboardItem(
+            link: ClipboardLinkContent(
+                url: try XCTUnwrap(URL(string: "https://example.com/")),
+                title: String(repeating: "t", count: 100_000)
+            )
+        )
+
+        let decoded = try ClipboardTransferCodec.decode(try ClipboardTransferCodec.encode([item]))
+
+        XCTAssertEqual(decoded.first?.link?.title, String(repeating: "t", count: 1_000))
+    }
+
     func testHistoryWrittenBeforeLinkClipsExistedStillLoads() throws {
         let storage = ClipboardStorage(appDirectory: try makeTemporaryDirectory())
         let legacy = """

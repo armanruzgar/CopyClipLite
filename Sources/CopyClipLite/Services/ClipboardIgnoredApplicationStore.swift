@@ -38,58 +38,81 @@ final class ClipboardIgnoredApplicationStore: @unchecked Sendable {
 
 @MainActor
 enum ClipboardDefaultExclusionsSeeder {
+    /// Some managers ship under a second identifier, for example in the App Store.
     static let applications = [
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.1password.1password",
-            name: "1Password"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.bitwarden.desktop",
-            name: "Bitwarden"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "org.keepassxc.keepassxc",
-            name: "KeePassXC"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.callpod.keepermac.KeeperPasswordManager",
-            name: "Keeper"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.dashlane.Dashlane",
-            name: "Dashlane"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.lastpass.LastPass",
-            name: "LastPass"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "ch.protonmail.pass",
-            name: "Proton Pass"
-        ),
-        ClipboardSourceApplication(
-            bundleIdentifier: "com.apple.Passwords",
-            name: "Passwords"
-        ),
+        application("com.1password.1password", "1Password"),
+        application("com.agilebits.onepassword7", "1Password 7"),
+        application("com.bitwarden.desktop", "Bitwarden"),
+        application("org.keepassxc.keepassxc", "KeePassXC"),
+        application("com.keepersecurity.passwordmanager", "Keeper"),
+        application("com.callpod.keepermac.lite", "Keeper (App Store)"),
+        application("com.dashlane.Dashlane", "Dashlane"),
+        application("com.dashlane.dashlanephonefinal", "Dashlane (App Store)"),
+        application("com.lastpass.LastPass", "LastPass"),
+        application("com.lastpass.lastpassmacdesktop", "LastPass (Desktop)"),
+        application("me.proton.pass.electron", "Proton Pass"),
+        application("me.proton.pass.catalyst", "Proton Pass for Safari"),
+        application("com.apple.Passwords", "Passwords"),
     ]
 
     private static let defaultsKey = "didSeedDefaultSourceExclusionsV1"
+    private static let correctionKey = "didCorrectDefaultSourceExclusionsV2"
+
+    /// The first seed used identifiers that no Mac app has for Keeper and Proton Pass, and
+    /// missed the second identifier of others. Keyed by the entry it seeded.
+    private static let additionsBySeededIdentifier = [
+        "com.1password.1password": ["com.agilebits.onepassword7"],
+        "com.callpod.keepermac.KeeperPasswordManager": [
+            "com.keepersecurity.passwordmanager",
+            "com.callpod.keepermac.lite",
+        ],
+        "com.dashlane.Dashlane": ["com.dashlane.dashlanephonefinal"],
+        "com.lastpass.LastPass": ["com.lastpass.lastpassmacdesktop"],
+        "ch.protonmail.pass": ["me.proton.pass.electron", "me.proton.pass.catalyst"],
+    ]
+    private static let unusedSeededIdentifiers: Set<String> = [
+        "com.callpod.keepermac.KeeperPasswordManager",
+        "ch.protonmail.pass",
+    ]
 
     static func seedIfNeeded(
         defaults: UserDefaults,
         store: ClipboardIgnoredApplicationStore
     ) {
-        guard !defaults.bool(forKey: defaultsKey) else { return }
+        if !defaults.bool(forKey: defaultsKey) {
+            store.save(adding(applications, to: store.load()))
+            defaults.set(true, forKey: defaultsKey)
+        } else if !defaults.bool(forKey: correctionKey) {
+            store.save(correctingFirstSeed(store.load()))
+        }
+        defaults.set(true, forKey: correctionKey)
+    }
 
-        var applicationsByIdentifier: [String: ClipboardSourceApplication] = [:]
-        for application in store.load() {
-            applicationsByIdentifier[application.bundleIdentifier] = application
-        }
-        for application in applications {
-            applicationsByIdentifier[application.bundleIdentifier] =
-                applicationsByIdentifier[application.bundleIdentifier] ?? application
-        }
-        store.save(Array(applicationsByIdentifier.values))
-        defaults.set(true, forKey: defaultsKey)
+    /// Only entries that are still in the list are corrected, so a removed one stays removed.
+    private static func correctingFirstSeed(
+        _ current: [ClipboardSourceApplication]
+    ) -> [ClipboardSourceApplication] {
+        let additions = Set(
+            current.flatMap { additionsBySeededIdentifier[$0.bundleIdentifier] ?? [] }
+        )
+        return adding(
+            applications.filter { additions.contains($0.bundleIdentifier) },
+            to: current.filter { !unusedSeededIdentifiers.contains($0.bundleIdentifier) }
+        )
+    }
+
+    private static func adding(
+        _ additions: [ClipboardSourceApplication],
+        to current: [ClipboardSourceApplication]
+    ) -> [ClipboardSourceApplication] {
+        let currentIdentifiers = Set(current.map(\.bundleIdentifier))
+        return current + additions.filter { !currentIdentifiers.contains($0.bundleIdentifier) }
+    }
+
+    private static func application(
+        _ bundleIdentifier: String,
+        _ name: String
+    ) -> ClipboardSourceApplication {
+        ClipboardSourceApplication(bundleIdentifier: bundleIdentifier, name: name)
     }
 }

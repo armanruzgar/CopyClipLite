@@ -35,6 +35,8 @@ final class ClipboardMonitoringSchedule {
         let timer = Timer(timeInterval: interval, repeats: true) { _ in
             Task { @MainActor in action() }
         }
+        // This runs all day, so let the system line it up with other wake-ups.
+        timer.tolerance = interval / 5
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
     }
@@ -52,6 +54,7 @@ final class ClipboardMonitoringSchedule {
         let timer = Timer(timeInterval: interval, repeats: true) { _ in
             Task { @MainActor in action() }
         }
+        timer.tolerance = interval / 5
         RunLoop.main.add(timer, forMode: .common)
         pruneTimer = timer
     }

@@ -11,6 +11,7 @@ enum ClipboardStorageError: LocalizedError, Equatable {
     case invalidImportedItem(String)
     case importPlanExpired
     case missingImageData
+    case damagedImageData
     case incompatibleExport(String)
     case unsupportedTransferVersion(Int)
 
@@ -37,6 +38,8 @@ enum ClipboardStorageError: LocalizedError, Equatable {
             return "Clipboard history or import settings changed. Review the import again before applying it."
         case .missingImageData:
             return "An image clip is missing its image data."
+        case .damagedImageData:
+            return "An image clip has damaged image data."
         case let .incompatibleExport(reason):
             return "Clipboard history cannot be exported: \(reason)"
         case let .unsupportedTransferVersion(version):
@@ -131,6 +134,7 @@ struct ClipboardStorage: @unchecked Sendable {
 
         guard fileManager.fileExists(atPath: fileURL.path) else {
             state.allowWrites()
+            removeAbandonedManifests()
             removeUnreferencedSidecars(keeping: [], richTextFileNames: [:])
             return .success([])
         }
@@ -184,6 +188,7 @@ struct ClipboardStorage: @unchecked Sendable {
             if wasExternalized || wasHydrated || richTextMoved || Self.requiresNormalization(data) {
                 try writeHistory(items, richTextFileNames: richTextFileNames)
             }
+            removeAbandonedManifests()
             // Retry previous cleanup failures even when the manifest needs no migration.
             removeUnreferencedSidecars(keeping: items, richTextFileNames: richTextFileNames)
             state.allowWrites()
@@ -284,6 +289,7 @@ struct ClipboardStorage: @unchecked Sendable {
 
         var portableItems: [ClipboardItem] = []
         portableItems.reserveCapacity(items.count)
+        var damagedItems: [ClipboardItem] = []
         var estimatedByteCount = 0
         for item in items {
             let portable: ClipboardItem
@@ -293,6 +299,9 @@ struct ClipboardStorage: @unchecked Sendable {
                 throw ClipboardStorageError.incompatibleExport(
                     Self.missingImageDataReason(for: [item])
                 )
+            } catch ClipboardStorageError.damagedImageData {
+                damagedItems.append(item)
+                continue
             }
             estimatedByteCount += Self.minimumEncodedByteCount(of: portable)
             guard estimatedByteCount <= Self.maximumImportBytes else {
@@ -301,6 +310,11 @@ struct ClipboardStorage: @unchecked Sendable {
                 )
             }
             portableItems.append(portable)
+        }
+        guard damagedItems.isEmpty else {
+            throw ClipboardStorageError.incompatibleExport(
+                Self.damagedImageDataReason(for: damagedItems)
+            )
         }
         let data = try ClipboardTransferCodec.encode(portableItems)
         try data.write(to: url, options: [.atomic])
@@ -333,14 +347,29 @@ struct ClipboardStorage: @unchecked Sendable {
     }
 
     private static func missingImageDataReason(for items: [ClipboardItem]) -> String {
+        brokenImagesReason(
+            for: items,
+            problem: items.count == 1 ? "is missing its image data" : "are missing their image data"
+        )
+    }
+
+    private static func damagedImageDataReason(for items: [ClipboardItem]) -> String {
+        brokenImagesReason(
+            for: items,
+            problem: items.count == 1 ? "has a damaged image file" : "have damaged image files"
+        )
+    }
+
+    private static func brokenImagesReason(
+        for items: [ClipboardItem],
+        problem: String
+    ) -> String {
         let listedLimit = 3
         var descriptions = items.prefix(listedLimit).map(brokenImageDescription)
         if items.count > listedLimit {
             descriptions.append("and \(items.count - listedLimit) more")
         }
-        let subject = items.count == 1
-            ? "1 image clip is missing its image data"
-            : "\(items.count) image clips are missing their image data"
+        let subject = "\(items.count) image \(items.count == 1 ? "clip" : "clips") \(problem)"
         let object = items.count == 1 ? "it" : "them"
         return "\(subject): \(descriptions.joined(separator: "; ")). "
             + "Delete \(object) from the history, then export again."
@@ -399,12 +428,12 @@ struct ClipboardStorage: @unchecked Sendable {
             .appendingPathExtension(
                 "\(reason)-\(Self.backupTimestampFormatter.string(from: Date()))-\(UUID().uuidString.prefix(8)).json"
             )
-        // A clip whose image file has gone missing cannot be restored anyway, and
+        // A clip whose image file is missing or damaged cannot be restored anyway, and
         // failing here would block every import.
         let portableItems: [ClipboardItem] = try items.compactMap { item in
             do {
                 return try imageSidecars.portableItem(item)
-            } catch ClipboardStorageError.missingImageData {
+            } catch ClipboardStorageError.missingImageData, ClipboardStorageError.damagedImageData {
                 return nil
             }
         }
@@ -455,7 +484,9 @@ struct ClipboardStorage: @unchecked Sendable {
         try faultInjector?(.manifestWrite)
         let stagedURL = fileURL
             .deletingLastPathComponent()
-            .appendingPathComponent(".clipboard-history-\(UUID().uuidString).pending")
+            .appendingPathComponent(
+                Self.stagedManifestPrefix + UUID().uuidString + Self.stagedManifestSuffix
+            )
         defer { try? fileManager.removeItem(at: stagedURL) }
         try data.write(to: stagedURL, options: [.atomic])
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stagedURL.path)
@@ -466,6 +497,21 @@ struct ClipboardStorage: @unchecked Sendable {
         }
 
         try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+    }
+
+    private static let stagedManifestPrefix = ".clipboard-history-"
+    private static let stagedManifestSuffix = ".pending"
+
+    /// A crash between staging and committing a manifest leaves the staged copy behind.
+    /// It holds clips in plain text, possibly ones deleted since, and nothing reads it.
+    private func removeAbandonedManifests() {
+        let directoryURL = fileURL.deletingLastPathComponent()
+        let fileNames = (try? fileManager.contentsOfDirectory(atPath: directoryURL.path)) ?? []
+        for fileName in fileNames
+        where fileName.hasPrefix(Self.stagedManifestPrefix)
+            && fileName.hasSuffix(Self.stagedManifestSuffix) {
+            try? fileManager.removeItem(at: directoryURL.appendingPathComponent(fileName))
+        }
     }
 
     @discardableResult

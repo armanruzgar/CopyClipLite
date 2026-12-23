@@ -16,6 +16,8 @@ struct CopyClipAppLaunchPolicy {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var store: ClipboardStore?
+    /// Set once the scenes exist; only they can open the main window.
+    var openMainWindow: (@MainActor () -> Void)?
     private let hasCompletedWelcome: @MainActor () -> Bool
     private let applyAccessoryActivationPolicy: @MainActor () -> Void
     private let activateApplication: @MainActor () -> Void
@@ -91,6 +93,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         resignActiveFlush = Task { await store.flushPendingPersist() }
     }
 
+    /// Opening the running app from Finder or Spotlight has to show something: the
+    /// menu-bar icon can be hidden behind the notch, and there is no Dock icon.
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication,
+        hasVisibleWindows flag: Bool
+    ) -> Bool {
+        guard let openMainWindow else { return true }
+        openMainWindow()
+        return false
+    }
+
     func consumeInitialWindowSuppression() -> Bool {
         defer { shouldSuppressInitialMainWindow = false }
         return shouldSuppressInitialMainWindow
@@ -141,6 +154,7 @@ struct CopyClipLiteApp: App {
             Label("CopyClip Lite", systemImage: "clipboard")
                 .background(
                     AppRuntimeInstaller(
+                        appDelegate: appDelegate,
                         hotkeyController: hotkeyController,
                         pasteTargetController: pasteTargetController
                     )
@@ -202,6 +216,7 @@ private struct InitialWindowSuppressor: NSViewRepresentable {
 }
 
 private struct AppRuntimeInstaller: View {
+    let appDelegate: AppDelegate
     @ObservedObject var hotkeyController: GlobalHotkeyController
     @ObservedObject var pasteTargetController: PasteTargetController
     @Environment(\.openWindow) private var openWindow
@@ -212,16 +227,21 @@ private struct AppRuntimeInstaller: View {
             .onAppear {
                 hotkeyController.action = {
                     pasteTargetController.captureCurrentTarget()
-                    openWindow(id: "main")
-                    NSApplication.shared.activate(ignoringOtherApps: true)
-                    NotificationCenter.default.post(name: .copyClipFocusSearch, object: nil)
+                    showMainWindow()
                 }
+                appDelegate.openMainWindow = showMainWindow
 
                 if !hasCompletedWelcome {
                     openWindow(id: "main")
                     NSApplication.shared.activate(ignoringOtherApps: true)
                 }
             }
+    }
+
+    private func showMainWindow() {
+        openWindow(id: "main")
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: .copyClipFocusSearch, object: nil)
     }
 }
 

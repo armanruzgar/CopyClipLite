@@ -36,14 +36,6 @@ struct ClipboardImageCandidate: Sendable {
         }
         return false
     }
-
-    var isSoleFileURLSource: Bool {
-        guard sources.count == 1,
-              case .fileURL = sources[0] else {
-            return false
-        }
-        return true
-    }
 }
 
 enum ClipboardImageProcessingError: LocalizedError, Sendable, Equatable {
@@ -231,7 +223,15 @@ enum ClipboardImageProcessor {
         }
 
         let scale = sqrt(Double(maximumPixelCount) / pixelCount)
-        return max(Int((Double(largestDimension) * scale).rounded(.down)), 1)
+        // ImageIO rounds the other side to the nearest pixel, which can land just over the
+        // budget, so leave room for that side to round up.
+        let shortSideRatio = Double(min(width, height)) / Double(largestDimension)
+        var dimension = max(Int((Double(largestDimension) * scale).rounded(.down)), 1)
+        while dimension > 1,
+              dimension * Int((Double(dimension) * shortSideRatio).rounded(.up)) > maximumPixelCount {
+            dimension -= 1
+        }
+        return dimension
     }
 
     static func contentHash(for data: Data) -> String {

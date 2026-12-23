@@ -77,7 +77,7 @@ query still searches everything.
 | | |
 |---|---|
 | **Text** | Plain text, plus RTF and HTML when the source provides them |
-| **Images** | PNG, TIFF, JPEG, HEIC/HEIF, and images copied in Finder — normalized to PNG |
+| **Images** | PNG, TIFF, JPEG, HEIC/HEIF, and images copied in Finder — normalized to PNG. An image file that can't be converted, such as an SVG, is kept as a file |
 | **Files** | Copy a file in Finder and it stays a file: paste it back into Finder, or drag it straight out |
 | **Links** | URLs are kept as links, showing the host rather than a wall of query string |
 | **Context** | Which app a clip came from, when it was last used, how often |
@@ -143,7 +143,8 @@ tells you when something was refused.
 | | |
 |---|---|
 | Text | Skipped over 20,000 characters |
-| Image input | Skipped over 30 MB, or 16,384 px on either side |
+| Link title | Cut to 1,000 characters |
+| Image input | Skipped over 30 MB, or 16,384 px on either side; an image file copied in Finder is kept as a file instead |
 | Image output | Downscaled proportionally into roughly a 16.8-megapixel budget |
 | Stored image | Stored as PNG of at most 10 MB; a larger PNG is downscaled further until it fits |
 | RTF / HTML | 10 MB each, per clip |

@@ -74,6 +74,48 @@ final class GlobalHotkeyControllerTests: XCTestCase {
         )
     }
 
+    func testSinglePunctuationShortcutsAreRejected() {
+        for (keyCode, modifier) in [
+            (kVK_ANSI_Comma, cmdKey), (kVK_ANSI_Grave, cmdKey), (kVK_ANSI_Minus, cmdKey),
+            (kVK_ANSI_Equal, cmdKey), (kVK_ANSI_Period, cmdKey), (kVK_ANSI_Semicolon, optionKey),
+            (kVK_ANSI_Slash, optionKey), (kVK_Home, cmdKey), (kVK_PageDown, optionKey),
+        ] {
+            let config = HotkeyConfig(keyCode: keyCode, modifiers: modifier)
+            XCTAssertEqual(config.validationError, .unsafeEditingShortcut, config.displayString)
+        }
+        XCTAssertNil(
+            HotkeyConfig(keyCode: kVK_ANSI_Comma, modifiers: cmdKey | optionKey).validationError
+        )
+        // Control with punctuation neither types nor edits, and is a common launcher key.
+        XCTAssertNil(HotkeyConfig(keyCode: kVK_ANSI_Grave, modifiers: controlKey).validationError)
+    }
+
+    func testPunctuationShortcutSavedByAnOlderVersionKeepsWorking() {
+        let defaults = makeIsolatedDefaults()
+        let saved = HotkeyConfig(keyCode: kVK_ANSI_Grave, modifiers: optionKey)
+        saved.save(to: defaults)
+
+        let loaded = HotkeyConfig.load(from: defaults)
+        XCTAssertEqual(loaded, saved)
+        let controller = GlobalHotkeyController(
+            config: loaded,
+            registrar: FakeHotkeyRegistrar(),
+            defaults: defaults
+        )
+        XCTAssertEqual(controller.config, saved)
+    }
+
+    func testNavigationAndExtendedFunctionKeysHaveReadableLabels() {
+        let labels = [
+            kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
+            kVK_F13: "F13", kVK_F19: "F19", kVK_F20: "F20",
+        ]
+        for (keyCode, label) in labels {
+            let config = HotkeyConfig(keyCode: keyCode, modifiers: controlKey)
+            XCTAssertEqual(config.keyLabel(layoutLabelProvider: { _ in nil }), label)
+        }
+    }
+
     func testStandardMultiModifierEditingAndSystemShortcutsAreRejectedSpecifically() {
         let unsafeShortcuts = [
             HotkeyConfig(

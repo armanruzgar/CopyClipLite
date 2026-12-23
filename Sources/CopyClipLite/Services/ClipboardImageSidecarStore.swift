@@ -110,7 +110,11 @@ struct ClipboardImageSidecarStore: @unchecked Sendable {
         for index in items.indices {
             guard var image = items[index].image,
                   let fileName = image.fileName,
-                  let imageURL = safeURL(for: fileName),
+                  let imageURL = safeURL(for: fileName) else { continue }
+            // Reading every full-size image would hold up launch, so only the clips that
+            // are missing something get that far.
+            let thumbnailIsUsable = hasUsableThumbnail(image)
+            guard image.byteCount == 0 || image.contentHash == nil || !thumbnailIsUsable,
                   let fullData = try? Data(contentsOf: imageURL) else { continue }
             if image.byteCount == 0 {
                 image.byteCount = fullData.count
@@ -123,16 +127,6 @@ struct ClipboardImageSidecarStore: @unchecked Sendable {
                     ).contentHash
                 ) ?? ClipboardImageProcessor.contentHash(for: fullData)
                 didChange = true
-            }
-            let thumbnailIsUsable: Bool
-            if let thumbnailData = image.thumbnailData {
-                thumbnailIsUsable = ClipboardImageProcessor.isDecodableImage(thumbnailData)
-            } else if let thumbnailFileName = image.thumbnailFileName,
-                      let thumbnailURL = safeURL(for: thumbnailFileName),
-                      let thumbnailData = try? Data(contentsOf: thumbnailURL) {
-                thumbnailIsUsable = ClipboardImageProcessor.isDecodableImage(thumbnailData)
-            } else {
-                thumbnailIsUsable = false
             }
             if !thumbnailIsUsable,
                let repaired = try? ClipboardImageProcessor.process(
@@ -153,6 +147,16 @@ struct ClipboardImageSidecarStore: @unchecked Sendable {
         return didChange
     }
 
+    private func hasUsableThumbnail(_ image: ClipboardImagePayload) -> Bool {
+        if let thumbnailData = image.thumbnailData {
+            return ClipboardImageProcessor.isDecodableImage(thumbnailData)
+        }
+        guard let fileName = image.thumbnailFileName,
+              let url = safeURL(for: fileName),
+              let thumbnailData = try? Data(contentsOf: url) else { return false }
+        return ClipboardImageProcessor.isDecodableImage(thumbnailData)
+    }
+
     func portableItem(_ item: ClipboardItem) throws -> ClipboardItem {
         guard let storedImage = item.image else { return item }
         var portable = item
@@ -164,9 +168,7 @@ struct ClipboardImageSidecarStore: @unchecked Sendable {
                 ClipboardImageCandidate(data: fullData, isPNG: true)
             )
         } catch {
-            throw ClipboardStorageError.incompatibleExport(
-                "an image clip is not a valid canonical PNG"
-            )
+            throw ClipboardStorageError.damagedImageData
         }
         return portable
     }
