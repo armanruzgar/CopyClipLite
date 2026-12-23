@@ -174,6 +174,7 @@ struct ClipboardPanelHistoryList<Row: View>: View {
 
 struct ClipboardPanelFooter: View {
     let historySummary: String
+    let shortHistorySummary: String
     let clearableItemCount: Int
     let keepPinnedOnClear: Bool
     let selectedItemCount: Int
@@ -185,18 +186,20 @@ struct ClipboardPanelFooter: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(historySummary)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .layoutPriority(1)
-            Text("↑↓ · ↩ · ⌘1–9")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .help("Arrow keys select, Return uses a clip, and Command-1 through Command-9 quickly use a clip")
-            Spacer()
+            // The buttons keep their full size; the text gives way instead.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    summaryText(historySummary)
+                    Text("↑↓ · ↩ · ⌘1–9")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .help("Arrow keys select, Return uses a clip, and Command-1 through Command-9 quickly use a clip")
+                }
+                summaryText(historySummary)
+                summaryText(shortHistorySummary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if selectedItemCount > 1 {
                 Menu {
                     Button("Pin Selection", action: pinSelection)
@@ -212,12 +215,14 @@ struct ClipboardPanelFooter: View {
                 } label: {
                     Text("\(selectedItemCount) Selected")
                 }
+                .fixedSize()
                 .help("Actions for the selected clips")
                 .accessibilityLabel("Actions for \(selectedItemCount) selected clips")
             }
             Button(role: .destructive, action: requestClear) {
                 Label("Clear", systemImage: "trash")
             }
+            .fixedSize()
             .disabled(clearableItemCount == 0)
             .help(clearLabel)
             .accessibilityLabel(clearLabel)
@@ -226,11 +231,21 @@ struct ClipboardPanelFooter: View {
             } label: {
                 Label("Quit", systemImage: "power")
             }
+            .fixedSize()
             .help("Quit CopyClip Lite")
             .accessibilityLabel("Quit CopyClip Lite")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    private func summaryText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .help(historySummary)
+            .accessibilityLabel(historySummary)
     }
 
     private var clearLabel: String {

@@ -202,14 +202,14 @@ final class ClipboardStore: ObservableObject {
     }
 
     var historySummaryText: String {
-        let unpinnedCount = items.filter { !$0.isPinned }.count
-        let pinnedCount = items.count - unpinnedCount
+        let pinnedCount = items.filter(\.isPinned).count
+        let unpinnedText = "\(shortHistorySummaryText) unpinned"
+        return pinnedCount > 0 ? "\(unpinnedText) + \(pinnedCount) pinned" : unpinnedText
+    }
 
-        if pinnedCount > 0 {
-            return "\(unpinnedCount)/\(historyLimit) unpinned + \(pinnedCount) pinned"
-        }
-
-        return "\(unpinnedCount)/\(historyLimit) unpinned"
+    /// How full the history is, for where the whole summary does not fit.
+    var shortHistorySummaryText: String {
+        "\(items.filter { !$0.isPinned }.count)/\(historyLimit)"
     }
 
     var monitoringStatusText: String {

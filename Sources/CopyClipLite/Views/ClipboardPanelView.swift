@@ -66,6 +66,7 @@ struct ClipboardPanelView: View {
 
             ClipboardPanelFooter(
                 historySummary: store.historySummaryText,
+                shortHistorySummary: store.shortHistorySummaryText,
                 clearableItemCount: clearableItemCount,
                 keepPinnedOnClear: store.keepPinnedOnClear,
                 selectedItemCount: selected.count,
